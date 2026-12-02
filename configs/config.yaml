@@ -1,0 +1,84 @@
+# Konfigurasi eksperimen — SATU-SATUNYA sumber seed, ukuran, dan hiperparameter.
+# Semua nilai ditetapkan SEBELUM melihat hasil pada fold uji.
+
+seed: 42
+
+data:
+  root: FLOOD-DATASET          # dataset Kaggle "Flood Area Segmentation" (faizalkarim)
+  image_dir: Image
+  mask_dir: Mask
+  metadata: metadata.csv
+  mask_threshold: 127          # mask asli 0/255 dengan tepi antialias → banjir bila > 127
+  input_size: 512              # sisi masukan model (persegi)
+  folds: 5                     # 5-fold cross-validation, dibagi berstrata menurut proporsi banjir
+  val_fraction: 0.15           # bagian dari data latih tiap fold untuk early stopping (fold uji TIDAK disentuh)
+
+train:
+  epochs: 80
+  batch_size: 8
+  lr: 3.0e-4
+  weight_decay: 1.0e-4
+  patience: 15                 # early stopping: berhenti bila IoU validasi tidak naik selama 15 epoch
+  num_workers: 4
+  loss: bce_dice               # BCE + Dice (bobot sama)
+  augment:
+    scale: [0.5, 1.0]          # random resized crop: proporsi luas
+    ratio: [0.75, 1.333]
+    hflip: 0.5
+    rotate_deg: 15
+    rotate_p: 0.3
+    brightness: 0.2
+    contrast: 0.2
+    saturation: 0.2
+    hue_deg: 5                 # pergeseran hue kecil supaya warna air tidak berubah drastis
+    blur_p: 0.2
+
+# Semua model dilatih dengan pengaturan yang sama persis; hanya arsitektur / bobot awal yang berbeda.
+models:
+  unet:
+    arch: Unet
+    encoder: resnet34
+    weights: imagenet
+    label: U-Net (ResNet-34, ImageNet)
+  deeplabv3plus:
+    arch: DeepLabV3Plus
+    encoder: resnet34
+    weights: imagenet
+    label: DeepLabV3+ (ResNet-34, ImageNet)
+  unet_scratch:
+    arch: Unet
+    encoder: resnet34
+    weights: null
+    label: U-Net (ResNet-34, tanpa pralatih)
+  deeplabv3plus_scratch:
+    arch: DeepLabV3Plus
+    encoder: resnet34
+    weights: null
+    label: DeepLabV3+ (ResNet-34, tanpa pralatih)
+
+main_models: [unet, deeplabv3plus]
+ablation_models: [unet_scratch, deeplabv3plus_scratch]
+
+baseline:                      # metode klasik (tanpa deep learning): histogram warna HSV + aturan Bayes
+  name: hsv_bayes
+  label: Klasik (histogram HSV + Bayes)
+  bins: [16, 16, 16]
+  pixels_per_image: 20000      # sampel piksel acak per foto latih
+  work_size: 512               # sisi terpanjang saat memproses (lalu dikembalikan ke ukuran asli)
+  blur: 5
+  morph_kernel: 7
+
+eval:
+  prob_threshold: 0.5
+  bootstrap: 2000
+  alpha: 0.05
+  timing_warmup: 5
+  timing_repeats: 30
+  examples: 8                  # jumlah contoh visual
+  # perbandingan berpasangan (Wilcoxon signed-rank pada IoU banjir per foto, koreksi Holm)
+  comparisons:
+    - [deeplabv3plus, unet]
+    - [unet, hsv_bayes]
+    - [deeplabv3plus, hsv_bayes]
+    - [unet, unet_scratch]
+    - [deeplabv3plus, deeplabv3plus_scratch]

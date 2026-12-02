@@ -1,0 +1,14 @@
+.venv/
+__pycache__/
+*.pyc
+.DS_Store
+runs/
+runs_smoke/
+results_smoke/
+*.pt
+*.pth
+FLOOD-DATASET/
+results/*
+!results/folds.csv
+!results/data_check.csv
+PRD-SEGMENTATION.md
